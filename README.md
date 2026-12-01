@@ -180,10 +180,10 @@ Suppose the attesters try to add a fraudulent guardian. The addition stays in an
 stateDiagram-v2
     direction TB
     [*] --> Active: EOA delegated to VoxyDelegate
-    Active --> QuorumPending: Primary key lost; recovery request published to Arkiv
-    QuorumPending --> TimelockArmed: Threshold met; requestRecovery() verified on-chain
-    TimelockArmed --> Frozen: Owner detects rogue recovery and invokes freeze()
-    TimelockArmed --> Finalized: Delay elapses; executeRecovery() adds co-signer
+    Active --> QuorumPending: Primary key lost, recovery request published to Arkiv
+    QuorumPending --> TimelockArmed: Threshold met, requestRecovery verified on-chain
+    TimelockArmed --> Frozen: Owner detects rogue recovery and invokes freeze
+    TimelockArmed --> Finalized: Delay elapses, executeRecovery adds co-signer
     Frozen --> [*]: Wallet permanently halted
     Finalized --> Active: Recovered co-signer operates account
 ```
