@@ -4,7 +4,7 @@
 
 # VOXY
 
-**Identity-anchored, add-only social recovery for existing EOAs via EIP-7702 and ENSv2.**
+**Identity-based, add-only social recovery for existing EOAs. Voxy uses EIP-7702 and ENSv2.**
 
 [Live Console](https://voxy.v0id.in/) &bull; [Protocol Architecture](#03-the-protocol-model) &bull; [GitHub Repository](https://github.com/kartikeywastaken/voxy)
 
@@ -12,30 +12,30 @@
 
 ## 01. Executive Summary
 
-Voxy enables existing Externally Owned Accounts (EOAs) to establish cross-chain social recovery without asset migration. Guardian rosters anchor to human-readable ENSv2 namespaces rather than static cryptographic keys, approvals coordinate ephemerally over Arkiv, and policy executes on an alternative mempool chain.
+Voxy lets an existing Externally Owned Account (EOA) set up social recovery across chains. The user does not move assets. Guardian lists refer to human-readable ENSv2 names, not to fixed cryptographic keys. Approvals use temporary records on Arkiv. Policy rules run on an alternative mempool chain.
 
-By combining EIP-7702 code delegation on Ethereum Sepolia with validation-phase policy enforcement on an alternative mempool execution chain, Voxy ensures that guardian management reflects live identity state rather than frozen key assignments. Recovery execution is strictly add-only: a verified guardian quorum installs a new authorized co-signer alongside the existing key, mathematically precluding guardian-driven asset confiscation.
+Voxy uses EIP-7702 code delegation on Ethereum Sepolia. It enforces policy during the validation phase on an alternative mempool chain. Guardian management thus follows the current identity state, not a frozen key list. Recovery is add-only. A verified guardian quorum adds a new co-signer and keeps the existing key. The contract cannot remove assets.
 
 ## 02. The Problem: Static Trust Fails
 
-Conventional smart account social recovery relies on assumptions that create systemic operational fragility:
+Most smart-account recovery systems use assumptions that make operation fragile:
 
-1. **Static Hexadecimal Addressing:** Guardians are configured as raw `0x` addresses. If a guardian rotates their key, migrates devices, or suffers an operational compromise, their guardian status is silently invalidated or frozen unless the wallet owner executes an on-chain transaction to replace them.
-2. **Account Replacement and Asset Migration:** Recovering a conventional wallet typically requires deploying an entirely new contract account and executing an asset sweep. This breaks DeFi collateral positions, invalidates soulbound tokens, resets on-chain credit history, and triggers taxable disposal events.
-3. **Cross-Chain State Fragmentation:** A user active across multiple Layer-2 networks must independently deploy, fund, and maintain guardian configurations on every network where they hold assets.
+1. **Static hexadecimal addresses.** Guardians are raw `0x` addresses. If a guardian changes a key, moves to a new device, or loses control of a key, the guardian status becomes invalid or frozen. The wallet owner must send an on-chain transaction to replace the guardian.
+2. **Account replacement and asset migration.** Most recovery methods deploy a new contract account and move the assets. This action breaks DeFi collateral positions, invalidates soulbound tokens, resets on-chain credit history, and can cause a taxable disposal.
+3. **Fragmented cross-chain state.** A user on several Layer-2 networks must deploy, fund, and maintain guardian settings on each network.
 
-| Dimension | Legacy Social Recovery | Voxy Protocol |
+| Item | Legacy Social Recovery | Voxy Protocol |
 | :--- | :--- | :--- |
 | **Guardian Addressing** | Static hexadecimal addresses (`0x...`) | ENSv2 namespace subnames (`alice.eth`) |
-| **Account Continuity** | Requires deploying a new wallet and sweeping balances | Preserves existing EOA address and balances via EIP-7702 |
-| **Execution Permission** | Frequently replaces ownership or sweeps assets | Strictly add-only co-signer authorization |
-| **Cross-Chain Policy** | Independent configuration per network | Canonical Sepolia identity anchor synced via attestation |
-| **Mempool Execution** | Canonical mempool (subject to storage isolation) | EIP-8141 Frame Transactions on an Alternative Mempool |
-| **Approval Coordination** | Centralized relayer or off-chain database | Ephemeral, auto-expiring entities on Arkiv |
+| **Account Continuity** | Deploy a new wallet and move the balance | Keep the existing EOA address and balance with EIP-7702 |
+| **Execution Permission** | Often replaces ownership or moves assets | Add-only co-signer authorization |
+| **Cross-Chain Policy** | Separate configuration on each network | One identity anchor on Sepolia, synced by attestation |
+| **Mempool Execution** | Canonical mempool (storage isolation applies) | EIP-8141 frame transactions on an alternative mempool |
+| **Approval Coordination** | Central relayer or off-chain database | Temporary entities on Arkiv that expire automatically |
 
 ## 03. The Protocol Model
 
-The Voxy protocol separates identity truth, cross-chain attestation, approval coordination, and on-chain enforcement across three dedicated network layers.
+Voxy divides identity truth, cross-chain attestation, approval coordination, and on-chain enforcement into three network layers.
 
 ```mermaid
 flowchart TD
@@ -85,27 +85,27 @@ flowchart TD
 
 ### Layer Responsibilities and Trust Boundaries
 
-* **Sepolia Identity Anchor:** Houses the authoritative ENSv2 `UserRegistry`. Guardian slots (`g1`, `g2`, `g3`) and quorum thresholds are maintained as native subname records. `RosterPublisher.sol` reads this state and emits monotonic epoch updates.
-* **Cross-Chain Attestation Layer:** Translates Sepolia roster changes to execution networks. A fixed 2-of-3 attester set observes `RosterChanged` events, recomputes the cryptographic hash, signs an EIP-712 `RosterAttestation`, and submits it to `RosterRegistry.sol`.
-* **Decentralized Coordination Layer (Arkiv):** A queryable, decentralized database chain (Rabdi) that stores recovery requests and guardian approvals. Entities carry native block-height expiries matching the request deadline. Arkiv functions strictly as a discovery carrier. On-chain contracts independently verify all cryptographic signatures.
-* **Devnet Execution Layer:** Enforces guardian recovery policy. `VoxyWallet.sol` executes standard transaction recoveries, while `VoxyWalletFrame` executes via EIP-8141 validation frames admitted by the staked alternative mempool.
+* **Sepolia identity anchor:** Holds the authoritative ENSv2 `UserRegistry`. Guardian slots (`g1`, `g2`, `g3`) and quorum thresholds are native subname records. `RosterPublisher.sol` reads this state and emits monotonic epoch updates.
+* **Cross-chain attestation layer:** Sends Sepolia roster changes to the execution networks. A fixed set of three attesters observes `RosterChanged` events. The set recomputes the cryptographic hash, signs an EIP-712 `RosterAttestation`, and submits it to `RosterRegistry.sol`. Two of the three signatures are sufficient.
+* **Arkiv coordination layer:** A queryable, decentralized database chain (Rabdi). It stores recovery requests and guardian approvals. Each entity has a native block-height expiry that matches the request deadline. Arkiv only distributes data. The contracts verify all signatures independently.
+* **Devnet execution layer:** Enforces guardian recovery policy. `VoxyWallet.sol` executes standard recovery transactions. `VoxyWalletFrame` executes through EIP-8141 validation frames. The staked alternative mempool accepts these frames.
 
 ## 04. Four Architectural Pillars
 
 ### A. Mutable Guardian Identity (ENSv2)
 
-Traditional social recovery binds security to ephemeral cryptographic keypairs. Voxy binds security to identity records.
+Most social recovery systems bind security to temporary keypairs. Voxy binds security to identity records.
 
-Each user operates a dedicated ENSv2 `UserRegistry` deployed via a factory. Guardians occupy structural subname slots:
+Each user has a dedicated ENSv2 `UserRegistry` that a factory deploys. Guardians occupy fixed subname slots:
 * `g1.user.eth`
 * `g2.user.eth`
 * `g3.user.eth`
 
-When a guardian rotates their underlying wallet, they update their own ENS name resolution on Sepolia. `RosterPublisher.sol` reads slot owners directly from the registry at call time (`getState`), evaluating expiration timestamps and token status dynamically. The wallet owner does not execute a transaction to update their guardian set. Instead, the identity layer absorbs key rotations at resolution time.
+When a guardian changes the wallet behind the name, the guardian updates the ENS name resolution on Sepolia. `RosterPublisher.sol` reads the slot owners from the registry at call time (`getState`). It evaluates expiration timestamps and token status dynamically. The wallet owner does not send a transaction to update the guardian set. The identity layer applies key changes at resolution time.
 
 ### B. Add-Only Recovery
 
-Account confiscation is mathematically precluded by contract design.
+The contract design prevents account confiscation.
 
 When a recovery request satisfies the guardian quorum, `VoxyWallet.sol` executes:
 ```solidity
@@ -121,23 +121,23 @@ function executeRecovery() external {
 }
 ```
 
-The smart contract contains no internal routines to delete existing owners, sweep token balances, transfer native currency, or alter the guardian registry pointer. Recovery is strictly an authorization addition: the recovered key becomes an authorized co-signer alongside the original owner.
+The contract has no internal function to delete an existing owner, move token balances, transfer native currency, or change the guardian registry pointer. Recovery only adds an authorization. The recovered key becomes an authorized co-signer together with the original owner.
 
 ### C. EOA Continuity via EIP-7702
 
-Voxy eliminates the requirement for asset migration through EIP-7702 code delegation.
+Voxy removes the need to move assets. It uses EIP-7702 code delegation.
 
-An existing Externally Owned Account signs an authorization designating `VoxyDelegate.sol` as its implementation. The account retains its original address, token holdings, transaction history, and self-custody authority:
-* When the original EOA key signs a call, `VoxyDelegate.sol` recognizes `msg.sender == address(this)` and permits execution.
-* If the primary key is lost, a 2-of-3 guardian quorum approves adding a `newController` to the delegate's internal mapping.
-* The recovered key operates the existing account through `execute(Call[] calldata calls)`. Assets never leave the original address.
+An existing Externally Owned Account signs an authorization that names `VoxyDelegate.sol` as its implementation. The account keeps its original address, token holdings, transaction history, and self-custody authority:
+* If the original EOA key signs a call, `VoxyDelegate.sol` detects `msg.sender == address(this)` and permits execution.
+* If the primary key is lost, a quorum of two guardians out of three approves the addition of a `newController` to the internal mapping of the delegate.
+* The recovered key operates the existing account through `execute(Call[] calldata calls)`. Assets do not leave the original address.
 
 ### D. Asymmetric Cross-Chain Security
 
-Cross-chain synchronization employs asymmetric time-locks to eliminate the risk of colluding bridge attesters:
+Cross-chain synchronization uses asymmetric time locks. This design removes the risk from colluding bridge attesters:
 
-* **Security Strengthening (Instant):** Revoking a guardian or raising the quorum threshold on Sepolia takes effect immediately upon attestation submission on the execution chain.
-* **Security Weakening (Delayed):** Adding a new guardian or lowering the quorum threshold on Sepolia triggers an on-chain delay (`addDelay`, e.g., 48 hours) in `RosterRegistry.sol`. The new guardian remains flagged as inactive:
+* **Security strengthening (instant):** Revoking a guardian or raising the quorum threshold on Sepolia takes effect immediately after the attestation reaches the execution chain.
+* **Security weakening (delayed):** Adding a guardian or lowering the quorum threshold on Sepolia starts an on-chain delay (`addDelay`, for example 48 hours) in `RosterRegistry.sol`. The new guardian stays inactive:
   $$\text{activeAt}[i] = \text{block.timestamp} + \text{addDelay}$$
 
 ```mermaid
@@ -166,13 +166,13 @@ flowchart LR
 
 | Operation | Latency Policy | Effective Timestamp | Security Objective |
 | :--- | :--- | :--- | :--- |
-| **Guardian Revocation** | Immediate | $t = 0$ | Rapid neutralization of compromised guardian devices |
-| **Threshold Increase** | Immediate | $t = 0$ | Instantly strengthens policy without timelock exposure |
-| **Guardian Addition** | Delayed | $t + \text{addDelay}$ | Observation window gives owner time to detect and freeze rogue additions |
-| **Threshold Decrease** | Delayed | $t + \text{addDelay}$ | Prevents attesters from abruptly lowering quorum requirements |
-| **Recovery Execution** | Delayed | $t + \text{recoveryDelay}$ | Provides grace period for primary keyholder to veto unauthorized recovery |
+| **Guardian Revocation** | Immediate | $t = 0$ | Stop a compromised guardian device quickly |
+| **Threshold Increase** | Immediate | $t = 0$ | Strengthen policy at once, without a timelock |
+| **Guardian Addition** | Delayed | $t + \text{addDelay}$ | Give the owner time to find and freeze a rogue addition |
+| **Threshold Decrease** | Delayed | $t + \text{addDelay}$ | Prevent attesters from lowering the quorum suddenly |
+| **Recovery Execution** | Delayed | $t + \text{recoveryDelay}$ | Give the primary keyholder time to cancel an unauthorized recovery |
 
-If attesters attempt to insert a fraudulent guardian, the addition is frozen in an observation window. The wallet owner's automated watcher detects the pending addition, enabling the owner to invoke `freeze()` from their cold key and permanently block the recovery pipeline.
+Suppose the attesters try to add a fraudulent guardian. The addition stays in an observation window. The watcher of the wallet owner detects the pending addition. The owner can then call `freeze()` from the cold key and permanently block the recovery pipeline.
 
 ## 05. Recovery: State Transitions
 
@@ -189,56 +189,56 @@ stateDiagram-v2
 ```
 
 ### Stage 01: Provisioning and Identity Anchoring
-* The owner configures guardian subnames (`g1`, `g2`, `g3`) in their ENSv2 `UserRegistry`.
-* Quorum threshold policy is set as an ENS text record (`voxy.threshold`).
+* The owner sets the guardian subnames (`g1`, `g2`, `g3`) in the ENSv2 `UserRegistry`.
+* The owner sets the quorum threshold policy as an ENS text record (`voxy.threshold`).
 * `RosterPublisher.sol` computes the canonical roster hash and emits `RosterChanged`.
-* 2-of-3 attesters sign a `RosterAttestation`, and `RosterRegistry.sol` initializes the roster on the execution chain.
-* The user delegates their EOA to `VoxyDelegate.sol` via EIP-7702.
+* Two of the three attesters sign a `RosterAttestation`. `RosterRegistry.sol` then initializes the roster on the execution chain.
+* The user delegates the EOA to `VoxyDelegate.sol` through EIP-7702.
 
 ### Stage 02: Key Loss and Intent Broadcast
-* The owner loses their primary signing device and generates a fresh replacement address (`newKey`).
-* The owner constructs a `RecoveryDigest` containing the wallet address, `newKey`, current `ownerEpoch`, current `rosterEpoch`, and a unique single-use 32-byte `requestId`.
-* The request is published to Arkiv under the schema `voxy_recovery_request_v1`.
+* The owner loses the primary signing device and makes a new replacement address (`newKey`).
+* The owner builds a `RecoveryDigest`. The digest contains the wallet address, `newKey`, the current `ownerEpoch`, the current `rosterEpoch`, and a unique 32-byte `requestId` for one use.
+* The owner publishes the request to Arkiv with the schema `voxy_recovery_request_v1`.
 
 ### Stage 03: Quorum Attestation on Arkiv
-* Configured guardians authenticate against the Arkiv network and fetch pending requests matching their account.
-* Guardians verify the deterministic parameters (`wallet`, `newKey`, `epoch`) and sign the EIP-712 `RecoveryDigest`.
-* Signatures are submitted as `voxy_guardian_approval_v1` entities on Arkiv, carrying a native block-height expiry equal to the request deadline.
-* The permissionless assembler pulls approvals, verifies signatures against `RosterRegistry.isActiveGuardian()`, and deduplicates signers.
+* The guardians connect to the Arkiv network and get the pending requests for their account.
+* The guardians check the fixed parameters (`wallet`, `newKey`, `epoch`) and sign the EIP-712 `RecoveryDigest`.
+* The guardians submit the signatures as `voxy_guardian_approval_v1` entities on Arkiv. Each entity has a native block-height expiry equal to the request deadline.
+* The permissionless assembler collects the approvals, checks the signatures against `RosterRegistry.isActiveGuardian()`, and removes duplicate signers.
 
 ### Stage 04: Timelocked Co-Signer Activation
-* The assembler broadcasts `VoxyWallet.requestRecovery(digest, signatures)`.
-* The contract verifies:
+* The assembler sends `VoxyWallet.requestRecovery(digest, signatures)`.
+* The contract checks these conditions:
   1. `digest.deadline >= block.timestamp`
   2. `!usedRequestId[digest.requestId]`
   3. `digest.rosterHash == registry.rosterOf(wallet).hash`
   4. Distinct valid guardian approvals $\ge \text{threshold}$.
 * The contract sets `pending = Pending({ key: newKey, readyAt: block.timestamp + recoveryDelay, requestId })`.
-* Once the delay window elapses, anyone triggers `executeRecovery()`. The contract executes `_addOwner(newKey)` and clears the pending state.
+* When the delay window ends, any account can call `executeRecovery()`. The contract runs `_addOwner(newKey)` and clears the pending state.
 
 ## 06. Security Model & Trust Assumptions
 
 ### Cryptographic Quorum Integrity
-Guardian authorization is evaluated strictly against the EIP-712 structured data hash:
+The contract checks guardian authorization only against the EIP-712 structured data hash:
 $$\text{DigestHash} = \text{keccak256}(\text{"\x19\x01"} \ || \ \text{DOMAIN\_SEPARATOR} \ || \ \text{hashStruct}(\text{RecoveryDigest}))$$
 
-Each signature is verified using `ecrecover`. Signatures must originate from distinct addresses currently flagged as active in `RosterRegistry.sol`. Duplicate signatures from the same key count as a single approval.
+The contract verifies each signature with `ecrecover`. Each signature must come from a different address that `RosterRegistry.sol` currently marks as active. Two signatures from the same key count as one approval.
 
 ### Separation of Coordination and Enforcement
-Arkiv is treated as an untrusted message-passing layer. A compromised or adversarial Arkiv node cannot:
-* Forge guardian signatures (prevented by ECDSA cryptography).
-* Inject arbitrary keys (prevented by on-chain quorum validation).
-* Prematurely execute recoveries (prevented by on-chain timelock checks).
+Voxy treats Arkiv as an untrusted message layer. If an Arkiv node is compromised or hostile, it cannot:
+* Forge guardian signatures (ECDSA cryptography prevents this).
+* Inject arbitrary keys (on-chain quorum validation prevents this).
+* Execute a recovery too early (on-chain timelock checks prevent this).
 
-If Arkiv becomes unavailable, recovery can be completed out-of-band by collecting signatures via portable CLI strings (`voxy1:...`) and submitting them directly to the smart contract.
+If Arkiv is not available, recovery can continue off-band. Collect the signatures as portable CLI strings (`voxy1:...`) and send them directly to the contract.
 
 ### EIP-7702 Scope Limitations
-EIP-7702 delegation operates in the account's execution context. Because the underlying private key retains authoritative cryptographic control over the EOA, **Voxy recovers from key loss, not active key theft**. If an attacker possesses the raw EOA private key, they can sign transactions directly or revoke the delegation. Voxy guarantees recovery when a key is lost, forgotten, or destroyed.
+EIP-7702 delegation operates in the execution context of the account. The private key behind the EOA keeps authoritative cryptographic control. Therefore, **Voxy recovers from key loss, not from active key theft**. If an attacker has the raw EOA private key, the attacker can sign transactions directly or revoke the delegation. Voxy guarantees recovery when a key is lost, forgotten, or destroyed.
 
 ### Alt-Mempool DoS & Staking Economics
-`VoxyWalletFrame` performs a foreign storage read (`RosterRegistry.rosterOf`) inside its EIP-8141 `VERIFY` frame. Under canonical mempool rules, this violates storage isolation and triggers immediate transaction dropping (`canonicalRejected: true`). 
+`VoxyWalletFrame` reads foreign storage (`RosterRegistry.rosterOf`) in its EIP-8141 `VERIFY` frame. Under canonical mempool rules, this read violates storage isolation. The mempool then drops the transaction immediately (`canonicalRejected: true`).
 
-To achieve inclusion, the wallet deposits an economic bond of 0.012 ETH into the devnet `stakingRegistry`. The alternative mempool bundler admits the transaction based on this stake, which is slashable if the validation frame is abused to execute state-invalidation spam attacks.
+To get inclusion, the wallet deposits an economic bond of 0.012 ETH in the devnet `stakingRegistry`. The alternative mempool bundler accepts the transaction because of this stake. The stake is slashable if the validation frame is misused to send state-invalidation spam.
 
 ## 07. Repository Topology
 
@@ -302,12 +302,12 @@ pnpm install --frozen-lockfile
 ```
 
 ### Environment Configuration
-Copy the root `.env.example` file and configure required RPC and signer credentials:
+Copy the root `.env.example` file. Set the RPC and signer credentials:
 ```bash
 cp .env.example .env
 ```
 
-Key environment declarations:
+Important environment variables:
 ```bash
 # Sepolia (ENSv2 Identity Anchor)
 SEPOLIA_RPC_URL="https://ethereum-sepolia.publicnode.com"
@@ -340,7 +340,7 @@ ROSTER_THRESHOLD=2
 * **Alt-Mempool Devnet ETH (1337):** Faucet available directly on the [Alt-Mempool Explorer](https://explorer.altmempool.wtf/)
 
 ### Running the Local Stack
-Start the API orchestration gateway and the frontend recovery console in separate terminals:
+Start the API gateway and the frontend recovery console in two terminals:
 
 ```bash
 # Terminal 1: Run the Backend API Gateway (Port 8787)
@@ -350,11 +350,11 @@ pnpm --filter @voxy/api start
 pnpm --filter @voxy/web dev
 ```
 
-Open `http://localhost:5173` to access the local recovery console.
+Open `http://localhost:5173` to use the local recovery console.
 
 ## 09. Verified Deployments & On-Chain Artifacts
 
-All contract instances below are deployed, verified, and operational on public testnets.
+All contracts below are deployed and verified on public testnets. They are in operation.
 
 ### Ethereum Sepolia (Chain ID: `11155111`)
 * **RosterPublisher:** [`0xc133Bd3db6EfafDbbc3c5bdd87c30FF1E6E817cA`](https://sepolia.etherscan.io/address/0xc133Bd3db6EfafDbbc3c5bdd87c30FF1E6E817cA)
@@ -382,18 +382,18 @@ All contract instances below are deployed, verified, and operational on public t
 
 ## 10. Limitations & Technical Roadmap
 
-To maintain engineering transparency, the operational boundaries of the current implementation are categorized below:
+This section lists the current limits of the implementation.
 
 ### Production-Ready Components
-* **Add-Only Contract Invariants:** Formal Solidity assertions in `VoxyWallet.sol` guaranteeing zero balance drain or owner deletion paths.
-* **ENSv2 Resolution Pipeline:** On-chain resolution of identity subnames and dynamic text record threshold policy.
-* **EIP-712 Signature Verification:** Strict mathematical parameter binding across chains, wallets, nonces, and epochs.
+* **Add-only contract invariants:** Solidity assertions in `VoxyWallet.sol` that prove there is no path to drain the balance or delete an owner.
+* **ENSv2 resolution pipeline:** On-chain resolution of identity subnames and dynamic text record threshold policy.
+* **EIP-712 signature verification:** Strict mathematical parameter binding across chains, wallets, nonces, and epochs.
 
 ### Infrastructure Dependencies
-* **Alt-Mempool Availability:** The EIP-8141 frame transaction workflow requires nodes supporting `type 0x06` frame parsing. On chains without alt-mempool infrastructure, Voxy operates via standard on-chain transactions (`VoxyWallet.sol`).
-* **2-of-3 Attestation Bridge:** Cross-chain roster synchronization currently relies on a designated multi-attester set. While asymmetric time-locks prevent malicious guardian additions, true trust minimization requires moving to zero-knowledge state-root proofs as L2 rollup bridge standards mature.
+* **Alt-mempool availability:** The EIP-8141 frame transaction flow needs nodes that parse type `0x06` frames. On chains without alt-mempool infrastructure, Voxy uses standard on-chain transactions (`VoxyWallet.sol`).
+* **2-of-3 attestation bridge:** Cross-chain roster synchronization uses a designated attester set. Asymmetric time locks prevent malicious guardian additions. But true trust minimization needs zero-knowledge state-root proofs. This change can come when L2 rollup bridge standards mature.
 
 ### Experimental Scope & Honest Boundaries
-* **EIP-7702 Tooling Maturity:** EIP-7702 delegation flows are demonstrated live on Sepolia using Foundry test harnesses and pre-signed delegation tuples. Mainstream wallet UI support (such as standard MetaMask delegation signing prompts) remains dependent on broader wallet and client library adoption of the specification.
-* **Singleton Testnet Contention:** The current public devnet demo instance references a shared singleton contract (`0xb7d8...807E`). An active recovery locks the initiation interface until the time-lock window completes. Production deployment employs deterministic factory deployments (`CREATE2`) to provision isolated smart account instances per user.
-* **Protocol Disclaimers:** Voxy is an experimental hackathon implementation. Guardian data on Arkiv is publicly readable on-chain, and expiration does not retract off-chain copies. Testnet states may be subject to periodic resets. ENSignv2 is referenced solely as a design benchmark. All contracts and packages in this repository were authored from scratch.
+* **EIP-7702 tooling maturity:** The EIP-7702 delegation flows run live on Sepolia with Foundry test harnesses and pre-signed delegation tuples. Mainstream wallet UI support (for example, standard MetaMask delegation prompts) depends on wider adoption of the specification by wallets and client libraries.
+* **Singleton testnet contention:** The public devnet demo uses a shared singleton contract (`0xb7d8...807E`). An active recovery locks the initiation interface until the time-lock window ends. The production deployment uses deterministic factory deployments (`CREATE2`) to make an isolated smart account for each user.
+* **Protocol disclaimers:** Voxy is an experimental hackathon implementation. Guardian data on Arkiv is public on-chain. Expiration does not remove off-chain copies. Testnet states can reset at intervals. ENSv2 is a design benchmark only. All contracts and packages in this repository are original work.
