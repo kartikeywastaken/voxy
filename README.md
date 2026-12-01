@@ -220,7 +220,7 @@ stateDiagram-v2
 
 ### Cryptographic Quorum Integrity
 The contract checks guardian authorization only against the EIP-712 structured data hash:
-$$\text{DigestHash} = \text{keccak256}(\text{"\x19\x01"} \ || \ \text{DOMAIN\_SEPARATOR} \ || \ \text{hashStruct}(\text{RecoveryDigest}))$$
+$$\text{DigestHash} = \text{keccak256}(\text{"\textbackslash x19\textbackslash x01"} \ || \ \text{DOMAIN}\_\text{SEPARATOR} \ || \ \text{hashStruct}(\text{RecoveryDigest}))$$
 
 The contract verifies each signature with `ecrecover`. Each signature must come from a different address that `RosterRegistry.sol` currently marks as active. Two signatures from the same key count as one approval.
 
